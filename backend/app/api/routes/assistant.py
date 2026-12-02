@@ -4,13 +4,21 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from backend.app.config import settings
+from backend.app.observability.langfuse_client import (
+    flush_traces,
+    observe_span,
+    safe_update_span,
+    should_trace_prompts,
+    trace_context_attributes,
+)
 
 logger = logging.getLogger("nbo.api.assistant")
 router = APIRouter(tags=["Assistant"])
@@ -103,9 +111,13 @@ async def assistant_status() -> dict[str, Any]:
 
 
 @router.post("/assistant/chat", response_model=AssistantResponse)
-async def assistant_chat(request: AssistantRequest) -> AssistantResponse:
+async def assistant_chat(
+    request: AssistantRequest,
+    http_request: Request,
+) -> AssistantResponse:
     api_key, base_url = _groq_config()
     model = settings.groq_model
+    request_id = getattr(http_request.state, "request_id", None)
     if not api_key:
         return AssistantResponse(
             provider="groq",
@@ -134,34 +146,117 @@ async def assistant_chat(request: AssistantRequest) -> AssistantResponse:
         ],
     }
 
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(
-                f"{base_url.rstrip('/')}/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}"},
-                json=payload,
-            )
-            response.raise_for_status()
-            data = response.json()
-            answer = data["choices"][0]["message"]["content"]
-    except httpx.TimeoutException:
-        logger.warning("Groq API request timed out for model=%s", model)
-        raise HTTPException(
-            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail="The assistant request timed out while communicating with the AI service.",
-        )
-    except httpx.HTTPStatusError as error:
-        logger.error("Groq API returned HTTP status error: %s", error.response.status_code)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The configured AI service returned an upstream error.",
-        ) from error
-    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
-        logger.error("Groq provider call failed: %s", type(error).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="An error occurred while communicating with the assistant service.",
-        ) from error
+    trace_prompts = should_trace_prompts()
+    started = time.perf_counter()
+
+    with trace_context_attributes(
+        trace_name="api.assistant.chat",
+        metadata={"request_id": request_id} if request_id else None,
+        tags=["assistant", "groq"],
+    ):
+        with observe_span(
+            "assistant.groq.chat_completion",
+            as_type="generation",
+            input_data=(
+                {"question": request.question, "context": sanitized_ctx}
+                if trace_prompts
+                else {"question_length": len(request.question), "context_keys": sorted(sanitized_ctx.keys())}
+            ),
+            metadata={"provider": "groq", "request_id": request_id},
+        ) as gen_span:
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    response = await client.post(
+                        f"{base_url.rstrip('/')}/chat/completions",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                        json=payload,
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                    answer = data["choices"][0]["message"]["content"]
+
+                usage_raw = data.get("usage") if isinstance(data, dict) else None
+                usage_details: dict[str, int] | None = None
+                if isinstance(usage_raw, dict):
+                    parsed_usage: dict[str, int] = {}
+                    if isinstance(usage_raw.get("prompt_tokens"), int):
+                        parsed_usage["input"] = usage_raw["prompt_tokens"]
+                    if isinstance(usage_raw.get("completion_tokens"), int):
+                        parsed_usage["output"] = usage_raw["completion_tokens"]
+                    if isinstance(usage_raw.get("total_tokens"), int):
+                        parsed_usage["total"] = usage_raw["total_tokens"]
+                    if parsed_usage:
+                        usage_details = parsed_usage
+
+                safe_update_span(
+                    gen_span,
+                    model=model,
+                    output=answer if trace_prompts else {"answer_length": len(answer)},
+                    usage_details=usage_details,
+                    metadata={
+                        "provider": "groq",
+                        "status": "success",
+                        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                        "request_id": request_id,
+                    },
+                )
+                flush_traces()
+            except httpx.TimeoutException:
+                logger.warning("Groq API request timed out for model=%s", model)
+                safe_update_span(
+                    gen_span,
+                    model=model,
+                    level="ERROR",
+                    status_message="timeout",
+                    metadata={
+                        "provider": "groq",
+                        "status": "timeout",
+                        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
+                )
+                flush_traces()
+                raise HTTPException(
+                    status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                    detail="The assistant request timed out while communicating with the AI service.",
+                )
+            except httpx.HTTPStatusError as error:
+                logger.error("Groq API returned HTTP status error: %s", error.response.status_code)
+                safe_update_span(
+                    gen_span,
+                    model=model,
+                    level="ERROR",
+                    status_message=f"http_{error.response.status_code}",
+                    metadata={
+                        "provider": "groq",
+                        "status": "http_error",
+                        "http_status": error.response.status_code,
+                        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
+                )
+                flush_traces()
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="The configured AI service returned an upstream error.",
+                ) from error
+            except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
+                logger.error("Groq provider call failed: %s", type(error).__name__)
+                safe_update_span(
+                    gen_span,
+                    model=model,
+                    level="ERROR",
+                    status_message=type(error).__name__,
+                    metadata={
+                        "provider": "groq",
+                        "status": "error",
+                        "error_type": type(error).__name__,
+                        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
+                )
+                flush_traces()
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="An error occurred while communicating with the assistant service.",
+                ) from error
 
     return AssistantResponse(
         provider="groq",

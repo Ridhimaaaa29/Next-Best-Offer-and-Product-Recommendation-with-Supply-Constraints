@@ -64,6 +64,13 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-120b"
     groq_base_url: str = "https://api.groq.com/openai/v1"
 
+    # Optional Langfuse observability configuration (non-critical)
+    langfuse_enabled: bool = True
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: str | None = None
+    langfuse_host: str = "https://cloud.langfuse.com"
+    langfuse_trace_prompts: bool = False
+
     # ----------------------------------------------------------------
     # Laya Decision Layer & Deterministic Weighted Fallback
     # ----------------------------------------------------------------

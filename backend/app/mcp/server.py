@@ -20,6 +20,10 @@ from backend.app.decision.baseline_ranker import rank_feasible_candidates
 from backend.app.decision.laya_adapter import LayaAdapter
 from backend.app.decision.weighted_engine import WeightedDecisionEngine
 from backend.app.mcp.schemas import (
+    BatchInventoryInput,
+    BatchInventoryOutput,
+    BatchPolicyInput,
+    BatchPolicyOutput,
     CustomerContext,
     CustomerInput,
     CustomerProfile,
@@ -50,13 +54,22 @@ from backend.app.mcp.schemas import (
 )
 from backend.app.recommendation.candidate_generator import generate_candidates
 from backend.app.recommendation.customer_context import get_customer_context as load_customer_context
-from backend.app.recommendation.policy_engine import evaluate_product
+from backend.app.recommendation.policy_engine import evaluate_product, evaluate_products_batch
 from backend.app.recommendation.recommendation_model import RecommendationModel
 from backend.app.services.audit_service import AuditService
 
 
 logging.basicConfig(stream=sys.stderr, level=logging.INFO)
 logger = logging.getLogger("nbo.mcp.server")
+_RECOMMENDATION_MODEL: RecommendationModel | None = None
+
+
+def _get_recommendation_model() -> RecommendationModel:
+    """Return a cached RecommendationModel instance to avoid repeated initialization."""
+    global _RECOMMENDATION_MODEL
+    if _RECOMMENDATION_MODEL is None:
+        _RECOMMENDATION_MODEL = RecommendationModel()
+    return _RECOMMENDATION_MODEL
 server = MCPServer(
     name="nbo-deterministic-multi-agent",
     version="1.0.0",
@@ -94,7 +107,7 @@ def get_customer_context(request: CustomerInput) -> CustomerContext:
 def generate_recommendations(request: RecommendationInput) -> RecommendationOutput:
     """Generate and score candidates without applying operational policy."""
     logger.info("tool=generate_recommendations customer_id=%s", request.customer_id)
-    model = RecommendationModel()
+    model = _get_recommendation_model()
     candidates = generate_candidates(request.customer_id, limit=request.limit)
     scored = model.rank_candidates(
         customer_id=request.customer_id,
@@ -123,48 +136,37 @@ def generate_recommendations(request: RecommendationInput) -> RecommendationOutp
     )
 
 
-@server.tool(structured_output=True)
-def get_customer_purchase_history(request: PurchaseHistoryInput) -> PurchaseHistoryOutput:
-    """Retrieve verified purchase history for a customer."""
-    with get_db_context() as session:
-        rows = session.scalars(
-            select(Transaction)
-            .where(Transaction.customer_id == request.customer_id)
-            .order_by(Transaction.transaction_date.desc())
-            .limit(request.limit)
-        ).all()
-    return PurchaseHistoryOutput(
-        customer_id=request.customer_id,
-        transactions=[
-            PurchaseHistoryItem(
-                transaction_id=row.transaction_id,
-                transaction_date=row.transaction_date.isoformat(),
-                product_id=row.product_id,
-                quantity=row.quantity,
-                final_amount=float(row.final_amount),
-                order_status=row.order_status,
-            )
-            for row in rows
-        ],
-    )
-
-
-@server.tool(structured_output=True)
-def get_product_details(request: ProductDetailsInput) -> ProductDetailsOutput:
-    """Retrieve catalogue product details."""
-    with get_db_context() as session:
-        product = session.get(Product, request.product_id)
-    if product is None:
-        raise ValueError(f"Product not found: {request.product_id}")
-    return ProductDetailsOutput(
-        product_id=product.product_id,
-        product_name=product.product_name,
-        category=product.category,
-        subcategory=product.subcategory,
-        brand=product.brand,
-        unit_price=float(product.unit_price),
-        product_rating=float(product.product_rating),
-        product_status=product.product_status,
+def _to_inventory_details(product_id: str, row: dict[str, Any] | None) -> InventoryDetails:
+    """Convert an operational catalogue row into an InventoryDetails schema."""
+    if row is None:
+        return InventoryDetails(
+            product_id=product_id,
+            product_status="unknown",
+            available_stock=None,
+            inventory_status=None,
+            gross_margin_pct=None,
+            shipping_days=None,
+            reward_eligible=None,
+            promotion_eligible=None,
+            reorder_point=None,
+            max_discount_pct=None,
+            data_freshness_status=None,
+            verification_status="missing",
+            error="Product or operational catalogue record not found.",
+        )
+    return InventoryDetails(
+        product_id=product_id,
+        product_status=str(row["product_status"]),
+        available_stock=_json_value(row["available_stock"]),
+        inventory_status=row["inventory_status"],
+        gross_margin_pct=_json_value(row["gross_margin_pct"]),
+        shipping_days=row["shipping_days"],
+        reward_eligible=row["reward_eligible"],
+        promotion_eligible=row["promotion_eligible"],
+        reorder_point=row.get("reorder_point"),
+        max_discount_pct=_json_value(row.get("max_discount_pct")),
+        data_freshness_status=row.get("data_freshness_status"),
+        verification_status="verified",
     )
 
 
@@ -175,36 +177,7 @@ def get_inventory_details(request: InventoryInput) -> InventoryDetails:
     try:
         with get_db_context() as session:
             row = OperationalCatalogueRepository(session).get_product_policy_data(request.product_id)
-        if row is None:
-            return InventoryDetails(
-                product_id=request.product_id,
-                product_status="unknown",
-                available_stock=None,
-                inventory_status=None,
-                gross_margin_pct=None,
-                shipping_days=None,
-                reward_eligible=None,
-                promotion_eligible=None,
-                reorder_point=None,
-                max_discount_pct=None,
-                data_freshness_status=None,
-                verification_status="missing",
-                error="Product or operational catalogue record not found.",
-            )
-        return InventoryDetails(
-            product_id=request.product_id,
-            product_status=str(row["product_status"]),
-            available_stock=_json_value(row["available_stock"]),
-            inventory_status=row["inventory_status"],
-            gross_margin_pct=_json_value(row["gross_margin_pct"]),
-            shipping_days=row["shipping_days"],
-            reward_eligible=row["reward_eligible"],
-            promotion_eligible=row["promotion_eligible"],
-            reorder_point=row.get("reorder_point"),
-            max_discount_pct=_json_value(row.get("max_discount_pct")),
-            data_freshness_status=row.get("data_freshness_status"),
-            verification_status="verified",
-        )
+        return _to_inventory_details(request.product_id, row)
     except Exception as error:
         logger.exception("tool=get_inventory_details failed product_id=%s", request.product_id)
         return InventoryDetails(
@@ -222,6 +195,68 @@ def get_inventory_details(request: InventoryInput) -> InventoryDetails:
             verification_status="failed",
             error=str(error),
         )
+
+
+@server.tool(structured_output=True)
+def get_inventory_details_batch(request: BatchInventoryInput) -> BatchInventoryOutput:
+    """Retrieve operational inventory and fulfilment data for multiple products in one query."""
+    logger.info("tool=get_inventory_details_batch count=%s", len(request.product_ids))
+    try:
+        with get_db_context() as session:
+            rows_map = OperationalCatalogueRepository(session).get_products_policy_map(
+                request.product_ids
+            )
+        return BatchInventoryOutput(
+            items={
+                pid: _to_inventory_details(pid, rows_map.get(pid))
+                for pid in request.product_ids
+            }
+        )
+    except Exception as error:
+        logger.exception("tool=get_inventory_details_batch failed")
+        return BatchInventoryOutput(
+            items={
+                pid: InventoryDetails(
+                    product_id=pid,
+                    product_status="unknown",
+                    available_stock=None,
+                    inventory_status=None,
+                    gross_margin_pct=None,
+                    shipping_days=None,
+                    reward_eligible=None,
+                    promotion_eligible=None,
+                    reorder_point=None,
+                    max_discount_pct=None,
+                    data_freshness_status=None,
+                    verification_status="failed",
+                    error=str(error),
+                )
+                for pid in request.product_ids
+            }
+        )
+
+
+@server.tool(structured_output=True)
+def evaluate_policy_batch(request: BatchPolicyInput) -> BatchPolicyOutput:
+    """Evaluate multiple products against the deterministic policy engine in one query."""
+    logger.info("tool=evaluate_policy_batch count=%s", len(request.product_ids))
+    raw_results = evaluate_products_batch(
+        product_ids=request.product_ids,
+        reward_context=request.reward_context,
+        promotion_context=request.promotion_context,
+        express_context=request.express_context,
+    )
+    return BatchPolicyOutput(
+        results={
+            pid: PolicyOutput(
+                product_id=res["product_id"],
+                decision=res["decision"],
+                reasons=res["reasons"],
+                flags=res["flags"],
+            )
+            for pid, res in raw_results.items()
+        }
+    )
 
 
 @server.tool(structured_output=True)

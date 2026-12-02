@@ -2,23 +2,38 @@
 ## Next-Best-Offer and Product Recommendation with Supply Constraints
 
 ### 1. High-Level Architecture
-The system decouples **customer demand/preference modeling** from **supply/operational constraints** to guarantee zero-defect, actionable recommendations.
+The system decouples **customer demand/preference modeling** from **supply/operational constraints** to guarantee zero-defect, actionable recommendations. Agentic workflow execution is orchestrated by **LangGraph** (`StateGraph`), tool communication runs over **MCP**, **Laya** acts as the primary decision engine with deterministic **WeightedDecisionEngine** fallback, and **Langfuse** provides non-critical workflow & LLM observability.
 
+```mermaid
+flowchart TD
+    API["POST /api/v1/mcp/workflow"] --> LG["LangGraph StateGraph Orchestrator"]
+    LG --> S1["1. customer_context (MCP: get_customer_context)"]
+    S1 -->|valid| S2["2. candidate_generation (MCP: generate_recommendations)"]
+    S1 -->|failed_safe| END_FAIL["END (FAILED_SAFE / 404)"]
+    S2 -->|valid| S3["3. inventory_validation (MCP: get_inventory_details_batch)"]
+    S2 -->|failed_safe| END_FAIL
+    S3 --> S4["4. policy_evaluation (MCP: evaluate_policy_batch)"]
+    S4 -->|no feasible| END_EXCL["END (ALL_CANDIDATES_EXCLUDED)"]
+    S4 -->|feasible >= 1| S5["5. laya_decision (MCP: run_laya_decision)"]
+    S5 -->|Laya valid| S6["6. final_validation (MCP: finalize_decision + safety)"]
+    S5 -->|unavailable / error / invalid| FB["weighted_fallback (WeightedDecisionEngine)"]
+    FB --> S6
+    S6 --> AUDIT["PostgreSQL DecisionAudit + Langfuse Trace Flush"]
 ```
-       Customer Context
-              ↓
-      Candidate Generation (Unseen products in customer's preferred category)
-              ↓
-    ML / Heuristic Scoring (Gradient Boosting Conversion Propensity)
-              ↓
-  Deterministic Policy Engine (Stock > 0, Known/Fresh Inventory, Margin >= 10%, Active Status, Context Rules)
-              ↓
-    Laya Decision Engine (Lazy Singleton, CPU/bf16, Capped Feasible Shortlist)
-              ↓
-    Final Policy Revalidation + WeightedDecisionEngine Fallback (when Laya unavailable/invalid)
-              ↓
-    Top-K Output with PostgreSQL Audit Log (Includes pass items, objective scores, Laya selection, and exclusions)
-```
+
+#### Separation of Responsibilities
+* **LangGraph**: Deterministic `StateGraph` orchestration, typed shared state (`WorkflowGraphState`), and conditional routing.
+* **MCP**: Standardized structured tool communication (`backend/app/mcp/server.py`, `client.py`).
+* **Laya**: Primary neural decision engine over capped policy-feasible candidates.
+* **Weighted Fallback**: Deterministic multi-objective backup (`WeightedDecisionEngine`) when Laya is unavailable or invalid.
+* **Gradient Boosting**: ML purchase propensity scoring (`HistGradientBoostingClassifier`, cached singleton artifact).
+* **Deterministic Policy Engine**: Authoritative supply, freshness, margin, and eligibility rules (`policy_engine.py`).
+* **Langfuse**: Non-critical OpenTelemetry-based tracing (`backend/app/observability/langfuse_client.py`) for workflow stages, MCP tools, and the Groq AI Decision Assistant.
+
+#### Langfuse Configuration & Usage
+* Enable by setting `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_HOST` (default `https://cloud.langfuse.com`) in `.env`.
+* Disable anytime by leaving keys blank or setting `LANGFUSE_ENABLED=false`.
+* Prompt/response bodies are omitted by default (`LANGFUSE_TRACE_PROMPTS=false`) and sensitive keys/PII are stripped before export. Observability errors never fail recommendations or assistant calls.
 
 ### 2. Core Subsystems
 

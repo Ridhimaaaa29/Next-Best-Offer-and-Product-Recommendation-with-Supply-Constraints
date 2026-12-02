@@ -18,6 +18,8 @@ scikit-learn==1.9.1
 numpy>=1.26.0
 pandas>=2.0.0
 mcp==2.3.0
+langgraph==1.2.24
+langfuse==5.2.0
 laya==0.4.26
 
 # Testing

@@ -77,6 +77,25 @@ class ScoredCandidate:
         }
 
 
+_ML_ARTIFACT_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
+
+
+def _load_cached_artifact(model_path) -> Optional[Dict[str, Any]]:
+    """Load and cache the ML .joblib artifact in memory, keyed by path and mtime."""
+    if not model_path.exists():
+        return None
+    key = str(model_path.resolve())
+    mtime = model_path.stat().st_mtime
+    cached = _ML_ARTIFACT_CACHE.get(key)
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    import joblib
+
+    artifact = joblib.load(model_path)
+    _ML_ARTIFACT_CACHE[key] = (mtime, artifact)
+    return artifact
+
+
 class RecommendationModel:
     """
     Explainable Weighted Affinity Recommender.
@@ -117,16 +136,14 @@ class RecommendationModel:
         self.ml_model_name = None
 
         if self.use_ml:
-            model_path = settings.model_artifact_path
-            if model_path.exists():
-                try:
-                    import joblib
-                    artifact = joblib.load(model_path)
+            try:
+                artifact = _load_cached_artifact(settings.model_artifact_path)
+                if artifact is not None:
                     self.ml_pipeline = artifact.get("pipeline")
                     self.ml_threshold = artifact.get("optimal_threshold", 0.50)
                     self.ml_model_name = artifact.get("model_name", "ML Model")
-                except Exception:
-                    self.ml_pipeline = None  # Graceful fallback to heuristic
+            except Exception:
+                self.ml_pipeline = None  # Graceful fallback to heuristic
 
 
     def score_product(

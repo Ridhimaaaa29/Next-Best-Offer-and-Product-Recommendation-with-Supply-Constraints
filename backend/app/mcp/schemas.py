@@ -110,6 +110,10 @@ class InventoryInput(BaseModel):
     product_id: str = Field(min_length=1, max_length=50)
 
 
+class BatchInventoryInput(BaseModel):
+    product_ids: list[str] = Field(max_length=100)
+
+
 class InventoryDetails(BaseModel):
     product_id: str
     product_status: str
@@ -126,8 +130,19 @@ class InventoryDetails(BaseModel):
     error: str | None = None
 
 
+class BatchInventoryOutput(BaseModel):
+    items: dict[str, InventoryDetails]
+
+
 class PolicyInput(BaseModel):
     product_id: str = Field(min_length=1, max_length=50)
+    reward_context: bool = False
+    promotion_context: bool = False
+    express_context: bool = False
+
+
+class BatchPolicyInput(BaseModel):
+    product_ids: list[str] = Field(max_length=100)
     reward_context: bool = False
     promotion_context: bool = False
     express_context: bool = False
@@ -138,6 +153,10 @@ class PolicyOutput(BaseModel):
     decision: Literal["PASS", "EXCLUDE"]
     reasons: list[str]
     flags: list[str]
+
+
+class BatchPolicyOutput(BaseModel):
+    results: dict[str, PolicyOutput]
 
 
 class DecisionCandidateInput(BaseModel):

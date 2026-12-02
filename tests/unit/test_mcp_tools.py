@@ -302,3 +302,62 @@ def test_result_exposes_laya_provenance_and_required_tools():
     assert result.laya_status == "SUCCESS"
     assert result.decision_method == "LAYA"
     assert result.error is None
+
+
+def test_batch_mcp_tools_registered_and_execute():
+    import backend.app.mcp.server as server_module
+    from backend.app.mcp.schemas import BatchInventoryInput, BatchPolicyInput
+
+    registered_names = [tool.name for tool in server_module.server._tool_manager._tools.values()]
+    assert "get_inventory_details_batch" in registered_names
+    assert "evaluate_policy_batch" in registered_names
+
+    mock_session = MagicMock()
+    mock_ctx = MagicMock()
+    mock_ctx.__enter__.return_value = mock_session
+    mock_ctx.__exit__.return_value = False
+
+    fake_rows = {
+        "PROD_1": {
+            "product_id": "PROD_1",
+            "product_status": "active",
+            "available_stock": 20,
+            "inventory_status": "available",
+            "gross_margin_pct": 0.35,
+            "shipping_days": 2,
+            "reward_eligible": True,
+            "promotion_eligible": True,
+            "reorder_point": 5,
+            "max_discount_pct": 0.2,
+            "data_freshness_status": "verified_fresh",
+        }
+    }
+
+    with patch("backend.app.mcp.server.get_db_context", return_value=mock_ctx), patch(
+        "backend.app.mcp.server.OperationalCatalogueRepository"
+    ) as mock_repo_cls:
+        mock_repo_cls.return_value.get_products_policy_map.return_value = fake_rows
+        inv_out = server_module.get_inventory_details_batch(
+            BatchInventoryInput(product_ids=["PROD_1", "PROD_MISSING"])
+        )
+    assert inv_out.items["PROD_1"].verification_status == "verified"
+    assert inv_out.items["PROD_1"].available_stock == 20
+    assert inv_out.items["PROD_MISSING"].verification_status == "missing"
+
+    with patch(
+        "backend.app.mcp.server.evaluate_products_batch",
+        return_value={
+            "PROD_1": {"product_id": "PROD_1", "decision": "PASS", "reasons": [], "flags": []},
+            "PROD_MISSING": {
+                "product_id": "PROD_MISSING",
+                "decision": "EXCLUDE",
+                "reasons": ["Product or operational catalogue record not found: PROD_MISSING"],
+                "flags": [],
+            },
+        },
+    ):
+        pol_out = server_module.evaluate_policy_batch(
+            BatchPolicyInput(product_ids=["PROD_1", "PROD_MISSING"])
+        )
+    assert pol_out.results["PROD_1"].decision == "PASS"
+    assert pol_out.results["PROD_MISSING"].decision == "EXCLUDE"

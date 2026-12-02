@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 
 from backend.app.config import settings
 from backend.app.decision.laya_adapter import LayaAdapter
+from backend.app.observability.langfuse_client import shutdown_traces
 from backend.app.observability.logging import configure_logging, get_logger
 from backend.app.middleware.request_id import RequestIdMiddleware
 from backend.app.middleware.error_handler import LoggingMiddleware, validation_exception_handler
@@ -51,6 +52,7 @@ async def lifespan(_app: FastAPI):
             warmup_result = adapter.warmup()
             logger.info("Laya startup warmup completed", **warmup_result)
     yield
+    shutdown_traces()
 
 
 app = FastAPI(
