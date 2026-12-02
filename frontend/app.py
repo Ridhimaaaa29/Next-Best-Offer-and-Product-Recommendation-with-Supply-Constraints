@@ -50,96 +50,96 @@ st.set_page_config(
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def get_enterprise_css(theme: str = "dark") -> str:
-    """Generate theme-coordinated enterprise CSS tokens and styles."""
+    """Generate clean, modern enterprise CSS tokens for Dark and Light modes."""
     is_dark = (theme == "dark")
     if is_dark:
-        # Dark Brown Palette
-        bg_main = "#17120F"
-        bg_sidebar = "#211813"
-        bg_card = "#2B211B"
-        bg_secondary = "#362920"
-        bg_input = "#30241D"
-        accent_primary = "#B98A62"
-        accent_secondary = "#D1AA83"
-        text_primary = "#F5EDE5"
-        text_secondary = "#C3B2A3"
-        text_muted = "#9E8B7C"
-        border_color = "#514034"
-        border_subtle = "#3D2E24"
-        banner_bg = "linear-gradient(135deg, #211813 0%, #2B211B 50%, #362920 100%)"
-        banner_tag_bg = "#362920"
-        banner_tag_color = "#D1AA83"
-        badge_indigo_bg = "#362920"
-        badge_indigo_color = "#D1AA83"
-        badge_green_bg = "#1E3A27"
-        badge_green_color = "#A3E6B4"
-        badge_green_border = "#2E6F40"
-        badge_amber_bg = "#3D2813"
-        badge_amber_color = "#FCD34D"
-        badge_amber_border = "#C07D2B"
-        badge_red_bg = "#3D1A1A"
-        badge_red_color = "#FCA5A5"
-        badge_red_border = "#A83838"
-        badge_slate_bg = "#211813"
-        badge_slate_color = "#C3B2A3"
-        badge_purple_bg = "#2B211B"
-        badge_purple_color = "#B98A62"
-        btn_bg = "#362920"
-        btn_text = "#F5EDE5"
-        btn_border = "#514034"
-        btn_hover_bg = "#453429"
-        btn_primary_bg = "#B98A62"
-        btn_primary_text = "#17120F"
-        btn_primary_hover = "#D1AA83"
-        shadow_sm = "0 1px 3px rgba(0,0,0,0.35)"
-        shadow_md = "0 3px 10px rgba(0,0,0,0.45)"
-        sidebar_active_bg = "#2B211B"
-        sidebar_active_border = "#B98A62"
-        sidebar_active_text = "#F5EDE5"
+        # Modern Enterprise Dark: Sleek Charcoal / Slate / Indigo Accent
+        bg_main = "#0b0f19"
+        bg_sidebar = "#080c14"
+        bg_card = "#111827"
+        bg_secondary = "#1f2937"
+        bg_input = "#111827"
+        accent_primary = "#6366f1"
+        accent_secondary = "#818cf8"
+        text_primary = "#f9fafb"
+        text_secondary = "#cbd5e1"
+        text_muted = "#94a3b8"
+        border_color = "#1f2937"
+        border_subtle = "#182030"
+        banner_bg = "linear-gradient(135deg, #0b0f19 0%, #1e1b4b 60%, #312e81 100%)"
+        banner_tag_bg = "rgba(99, 102, 241, 0.2)"
+        banner_tag_color = "#a5b4fc"
+        badge_indigo_bg = "#1e1b4b"
+        badge_indigo_color = "#c7d2fe"
+        badge_green_bg = "#064e3b"
+        badge_green_color = "#6ee7b7"
+        badge_green_border = "#059669"
+        badge_amber_bg = "#451a03"
+        badge_amber_color = "#fcd34d"
+        badge_amber_border = "#d97706"
+        badge_red_bg = "#450a0a"
+        badge_red_color = "#fca5a5"
+        badge_red_border = "#dc2626"
+        badge_slate_bg = "#1f2937"
+        badge_slate_color = "#94a3b8"
+        badge_purple_bg = "#2e1065"
+        badge_purple_color = "#d8b4fe"
+        btn_bg = "#1f2937"
+        btn_text = "#f9fafb"
+        btn_border = "#374151"
+        btn_hover_bg = "#374151"
+        btn_primary_bg = "#4f46e5"
+        btn_primary_text = "#ffffff"
+        btn_primary_hover = "#6366f1"
+        shadow_sm = "0 1px 3px rgba(0,0,0,0.4)"
+        shadow_md = "0 3px 10px rgba(0,0,0,0.5)"
+        sidebar_active_bg = "#1f2937"
+        sidebar_active_border = "#6366f1"
+        sidebar_active_text = "#ffffff"
     else:
-        # Light Brown Palette
-        bg_main = "#F7F3EF"
-        bg_sidebar = "#EDE3D9"
-        bg_card = "#FFFFFF"
-        bg_secondary = "#F2E9E1"
-        bg_input = "#FFFFFF"
-        accent_primary = "#8B5E3C"
-        accent_secondary = "#A87954"
-        text_primary = "#30241D"
-        text_secondary = "#756456"
-        text_muted = "#8F7B6D"
-        border_color = "#E0D2C5"
-        border_subtle = "#EDE3D9"
-        banner_bg = "linear-gradient(135deg, #EDE3D9 0%, #F2E9E1 50%, #E0D2C5 100%)"
-        banner_tag_bg = "#FFFFFF"
-        banner_tag_color = "#8B5E3C"
-        badge_indigo_bg = "#F2E9E1"
-        badge_indigo_color = "#8B5E3C"
-        badge_green_bg = "#EAF5EE"
-        badge_green_color = "#1B5E30"
-        badge_green_border = "#B8E2C8"
-        badge_amber_bg = "#FDF5E8"
-        badge_amber_color = "#7D4E12"
-        badge_amber_border = "#F5DDB3"
-        badge_red_bg = "#FDEAEA"
-        badge_red_color = "#7D1D1D"
-        badge_red_border = "#F7C1C1"
-        badge_slate_bg = "#F2E9E1"
-        badge_slate_color = "#756456"
-        badge_purple_bg = "#EDE3D9"
-        badge_purple_color = "#8B5E3C"
-        btn_bg = "#FFFFFF"
-        btn_text = "#30241D"
-        btn_border = "#E0D2C5"
-        btn_hover_bg = "#F2E9E1"
-        btn_primary_bg = "#8B5E3C"
-        btn_primary_text = "#FFFFFF"
-        btn_primary_hover = "#A87954"
-        shadow_sm = "0 1px 2px rgba(48,36,29,0.06)"
-        shadow_md = "0 2px 8px rgba(48,36,29,0.09)"
-        sidebar_active_bg = "#FFFFFF"
-        sidebar_active_border = "#8B5E3C"
-        sidebar_active_text = "#30241D"
+        # Modern Enterprise Light: Clean Crisp White / Slate / Indigo Accent
+        bg_main = "#f8fafc"
+        bg_sidebar = "#ffffff"
+        bg_card = "#ffffff"
+        bg_secondary = "#f1f5f9"
+        bg_input = "#ffffff"
+        accent_primary = "#4f46e5"
+        accent_secondary = "#6366f1"
+        text_primary = "#0f172a"
+        text_secondary = "#475569"
+        text_muted = "#64748b"
+        border_color = "#e2e8f0"
+        border_subtle = "#f1f5f9"
+        banner_bg = "linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #312e81 100%)"
+        banner_tag_bg = "rgba(255,255,255,0.15)"
+        banner_tag_color = "#e0e7ff"
+        badge_indigo_bg = "#e0e7ff"
+        badge_indigo_color = "#4338ca"
+        badge_green_bg = "#d1fae5"
+        badge_green_color = "#047857"
+        badge_green_border = "#a7f3d0"
+        badge_amber_bg = "#fef3c7"
+        badge_amber_color = "#b45309"
+        badge_amber_border = "#fde68a"
+        badge_red_bg = "#fee2e2"
+        badge_red_color = "#b91c1c"
+        badge_red_border = "#fecaca"
+        badge_slate_bg = "#f1f5f9"
+        badge_slate_color = "#475569"
+        badge_purple_bg = "#f3e8ff"
+        badge_purple_color = "#7e22ce"
+        btn_bg = "#ffffff"
+        btn_text = "#0f172a"
+        btn_border = "#cbd5e1"
+        btn_hover_bg = "#f1f5f9"
+        btn_primary_bg = "#4f46e5"
+        btn_primary_text = "#ffffff"
+        btn_primary_hover = "#4338ca"
+        shadow_sm = "0 1px 2px rgba(15,23,42,0.05)"
+        shadow_md = "0 2px 8px rgba(15,23,42,0.08)"
+        sidebar_active_bg = "#f1f5f9"
+        sidebar_active_border = "#4f46e5"
+        sidebar_active_text = "#0f172a"
 
     return f"""
 <style>
@@ -1202,7 +1202,7 @@ def render_customer_intelligence_hub() -> None:
             df_int = pd.DataFrame(interactions)
             if "category_preference_score" in df_int.columns:
                 chart_data = df_int[["product_id", "category_preference_score"]].set_index("product_id").head(8)
-                chart_accent = "#B98A62" if st.session_state.get("theme_mode", "dark") == "dark" else "#8B5E3C"
+                chart_accent = "#6366f1" if st.session_state.get("theme_mode", "dark") == "dark" else "#4f46e5"
                 st.bar_chart(chart_data, color=chart_accent, height=240)
             else:
                 st.info("Engagement records active.")
@@ -2003,7 +2003,7 @@ def render_analytics_insights() -> None:
         if catalogue:
             df_cat = pd.DataFrame(catalogue)
             cat_counts = df_cat["category"].value_counts()
-            chart_accent = "#B98A62" if st.session_state.get("theme_mode", "dark") == "dark" else "#8B5E3C"
+            chart_accent = "#6366f1" if st.session_state.get("theme_mode", "dark") == "dark" else "#4f46e5"
             st.bar_chart(cat_counts, color=chart_accent, height=240)
 
     with tab_vectors:
@@ -2317,9 +2317,9 @@ def render_ai_assistant() -> None:
 
 def main() -> None:
     is_dark = (st.session_state.get("theme_mode", "dark") == "dark")
-    header_border = "#514034" if is_dark else "#E0D2C5"
-    header_title = "#F5EDE5" if is_dark else "#30241D"
-    header_sub = "#C3B2A3" if is_dark else "#756456"
+    header_border = "#1f2937" if is_dark else "#e2e8f0"
+    header_title = "#f9fafb" if is_dark else "#0f172a"
+    header_sub = "#94a3b8" if is_dark else "#64748b"
 
     with st.sidebar:
         st.markdown(
@@ -2335,7 +2335,7 @@ def main() -> None:
             f"<div style='font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:{header_sub}; margin:4px 0 4px 0;'>Appearance</div>",
             unsafe_allow_html=True,
         )
-        theme_options = ["🌙 Dark Brown", "☀️ Light Brown"]
+        theme_options = ["🌙 Dark", "☀️ Light"]
         current_theme_idx = 0 if is_dark else 1
         chosen_theme_label = st.radio(
             "Theme Mode",
@@ -2395,9 +2395,9 @@ def main() -> None:
         if engine_status and engine_status.get("laya_available", engine_status.get("available")):
             env_txt = engine_status.get("app_env", "local")
             model_txt = engine_status.get("model", "english")
-            laya_bg = "#362920" if is_dark else "#F2E9E1"
-            laya_border = "#B98A62" if is_dark else "#8B5E3C"
-            laya_color = "#D1AA83" if is_dark else "#8B5E3C"
+            laya_bg = "#1e1b4b" if is_dark else "#e0e7ff"
+            laya_border = "#4f46e5" if is_dark else "#6366f1"
+            laya_color = "#c7d2fe" if is_dark else "#4338ca"
             st.markdown(
                 f"<div class='status-pill' style='background:{laya_bg}; border:1px solid {laya_border}; color:{laya_color}; margin-top:6px;'>● Laya · {model_txt}</div>",
                 unsafe_allow_html=True,
